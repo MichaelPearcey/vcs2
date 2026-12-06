@@ -80,7 +80,7 @@ def main():
         start(stack, executable(directory, "whisper"), [
             "-m", directory / WHISPER, "--host", "127.0.0.1", "--port", whisper_port,
             "--request-path", prefix, "--vad", "-vm", directory / VAD, "-vspd", 120,
-            "-t", 4, "-bs", 3], server.whisper + "/health", "Whisper")
+            "-t", 4, "-bs", 5], server.whisper + "/health", "Whisper")
         llama_port = free_port()
         server.llama = "http://127.0.0.1:" + str(llama_port)
         server.token = secrets.token_urlsafe(32)

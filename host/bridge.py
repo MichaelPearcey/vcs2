@@ -45,7 +45,9 @@ def transcribe(base, pcm, lang):
     result = post(base + "/inference", b"".join(chunks), "multipart/form-data; boundary=" + boundary)
     segments = result.get("segments", [])
     kept = [s for s in segments if not (s.get("no_speech_prob", 0) > .65 and s.get("avg_logprob", 0) < -1)]
-    text = " ".join(s["text"].strip() for s in kept).strip()
+    # Whisper can end a timestamp segment in the middle of a Ukrainian word.
+    # Its text already contains the spaces between words.
+    text = "".join(s["text"] for s in kept).strip()
     return {"text": re.sub(r"\s+([,.!?…])", r"\1", text),
             "uncertain": any(s.get("avg_logprob", 0) < -1.05 for s in kept)}
 
