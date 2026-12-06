@@ -87,10 +87,15 @@ const Captions = (() => {
   }
 
   async function request(path, body, type, signal) {
-    const res = await fetch("./api/" + path, {method: "POST", body, signal,
-      headers: {"Content-Type": type, "X-VCS-Host": "1"}});
-    if (!res.ok) throw new Error("Local model returned HTTP " + res.status);
-    return res.json();
+    // A disconnected speaker's model job may still be finishing in the native runtime.
+    const deadline = Date.now() + 12000;
+    for (;;) {
+      const res = await fetch("./api/" + path, {method: "POST", body, signal,
+        headers: {"Content-Type": type, "X-VCS-Host": "1"}});
+      if (res.ok) return res.json();
+      if (res.status !== 429 || Date.now() >= deadline) throw new Error("Local model returned HTTP " + res.status);
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
   }
 
   function showProgress() {
@@ -118,7 +123,7 @@ const Captions = (() => {
             if (!text || item.generation !== generation) continue;
             publish(item, text, null);
           }
-          const result = await request("translate", JSON.stringify({text, lang: item.lang, history}),
+          const result = await request("translate", JSON.stringify({text, lang: item.lang, name: item.name, history}),
             "application/json", controller.signal);
           if (item.generation !== generation) continue;
           publish(item, text, result.translation);
