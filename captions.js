@@ -123,11 +123,11 @@ const Captions = (() => {
             if (!text || item.generation !== generation) continue;
             publish(item, text, null);
           }
-          const result = await request("translate", JSON.stringify({text, lang: item.lang, name: item.name, history}),
+          const result = await request("translate", JSON.stringify({text, lang: item.lang, history}),
             "application/json", controller.signal);
           if (item.generation !== generation) continue;
           publish(item, text, result.translation);
-          history.push({name: item.name, lang: item.lang, text, translation: result.translation});
+          history.push({lang: item.lang, text, translation: result.translation});
           if (history.length > 6) history.shift();
         } catch (err) {
           if (item.generation !== generation) continue;
