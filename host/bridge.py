@@ -2,8 +2,9 @@
 import io
 import json
 import mimetypes
+import re
 import secrets
-import threading
+import sys
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,7 +45,8 @@ def transcribe(base, pcm, lang):
     result = post(base + "/inference", b"".join(chunks), "multipart/form-data; boundary=" + boundary)
     segments = result.get("segments", [])
     kept = [s for s in segments if not (s.get("no_speech_prob", 0) > .65 and s.get("avg_logprob", 0) < -1)]
-    return {"text": " ".join(s["text"].strip() for s in kept).strip(),
+    text = " ".join(s["text"].strip() for s in kept).strip()
+    return {"text": re.sub(r"\s+([,.!?…])", r"\1", text),
             "uncertain": any(s.get("avg_logprob", 0) < -1.05 for s in kept)}
 
 
@@ -56,21 +58,31 @@ def translate(base, token, data):
         raise ValueError("Invalid source text or language.")
     if not isinstance(history, list):
         raise ValueError("Expected recent conversation turns.")
+    target = "English" if lang == "uk" else "Ukrainian"
+    source = LANGUAGES[lang]
     context = []
     for turn in history[-6:]:
         if not isinstance(turn, dict) or turn.get("lang") not in LANGUAGES:
             raise ValueError("Invalid conversation turn.")
-        context.append(str(turn.get("name", ""))[:24] + " (" + LANGUAGES[turn["lang"]] + "): " +
-                       str(turn.get("text", ""))[:280] + " / " + str(turn.get("translation", ""))[:280])
-    target = "English" if lang == "uk" else "Ukrainian"
+        original = str(turn.get("text", ""))[:280]
+        translated = str(turn.get("translation", ""))[:280]
+        if turn["lang"] != lang:
+            original, translated = translated, original
+        context.append((str(turn.get("name", ""))[:24], original, translated))
+    prefix = ""
     if context:
-        background = "\n".join(context)[-1600:]
-        prompt = ("[Background Information]\n" + background + "\n\nTranslate only the following speaker's words into " +
-                  target + ". Use the conversation to resolve meaning and names. Preserve informal tone and uncertainty."
-                  " Output just the translation.\n\n[Source Text]\n" + text)
-    else:
-        prompt = "Translate the following text into " + target + ". Output only the translation.\n\n" + text
-    request = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 640, "temperature": .2,
+        earlier = "\n".join(name + ": " + original + " / " + translated for name, original, translated in context[:-1])
+        if earlier:
+            prefix = "Earlier conversation:\n" + earlier[-1000:] + "\n\n"
+        _, previous, translated = context[-1]
+        prefix += f"Previous line of dialogue in {source}: {previous}\nIts {target} translation: {translated}\n\n"
+    speaker = str(data.get("name", ""))[:24]
+    reply = f"{speaker}'s reply" if speaker else "the speaker's reply"
+    prompt = (prefix + f"Translate {reply} into {target} in light of the conversation. "
+              "Resolve pronouns and idioms according to their referents. Use the familiar singular for this private "
+              "conversation between friends. Preserve names, numbers and uncertainty. Output only the translated reply."
+              "\n\nReply: " + text)
+    request = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 640, "temperature": 0,
                "top_k": 20, "top_p": .6, "repeat_penalty": 1.05, "stream": False}
     result = post(base + "/v1/chat/completions", json.dumps(request).encode(), "application/json", token)
     choice = result["choices"][0]
@@ -142,7 +154,9 @@ class HostPage(BaseHTTPRequestHandler):
                 self.server.inference.release()
         except (UnicodeError, ValueError, TypeError):
             return self.json(400, {"error": "Invalid input"})
-        except (OSError, HTTPError, URLError, RuntimeError, KeyError, IndexError):
+        except (OSError, HTTPError, URLError, RuntimeError, KeyError, IndexError) as exc:
+            print("Local request failed:", route.path, type(exc).__name__, getattr(exc, "code", ""),
+                  file=sys.stderr, flush=True)
             return self.json(503, {"error": "Local model unavailable. Check the host console."})
         self.json(200, result)
 

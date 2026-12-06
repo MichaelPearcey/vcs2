@@ -65,7 +65,7 @@ def main():
     defaults = json.loads(settings_file.read_text(encoding="utf-8-sig")) if settings_file.exists() else {}
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, default=defaults.get("data_dir", ROOT / ".runtime"))
-    parser.add_argument("--gpu-layers", type=int, default=defaults.get("gpu_layers", 22))
+    parser.add_argument("--gpu-layers", type=int, default=defaults.get("gpu_layers", 25))
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
@@ -84,7 +84,9 @@ def main():
         llama_port = free_port()
         server.llama = "http://127.0.0.1:" + str(llama_port)
         server.token = secrets.token_urlsafe(32)
-        start(stack, executable(directory, "llama"), [
+        # Both builds target CUDA 12.4. The Whisper archive includes the CUDA runtime DLLs.
+        os.environ["PATH"] = str(executable(directory, "whisper").parent) + os.pathsep + os.environ["PATH"]
+        start(stack, executable(directory, "llama-cuda"), [
             "-m", directory / TRANSLATOR, "--host", "127.0.0.1", "--port", llama_port,
             "--api-key", server.token, "-ngl", args.gpu_layers, "-c", 3072, "-np", 1,
             "-t", 6, "-b", 128, "-ub", 64], server.llama + "/health", "Hy-MT2")

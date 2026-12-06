@@ -6,7 +6,7 @@
  *  - Joiners connect to the host; the host tells them about other members
  *    so everyone holds a direct data connection + media call to everyone.
  *  - Signaling uses PeerJS's free public broker (0.peerjs.com). All media
- *    and data afterwards flow directly peer-to-peer.
+ *    and data afterwards use WebRTC, with TURN when required.
  */
 
 "use strict";
@@ -162,7 +162,7 @@ function toast(message) {
 
 
 // Public no-signup TURN servers (static credentials, best-effort community
-// services). Used only if the metered.ca credentials fetch fails. WebRTC
+// services). Used only if the Cloudflare credentials fetch fails. WebRTC
 // treats TURN as a last resort, so direct connections are always preferred.
 const PUBLIC_TURN_SERVERS = [
   {
@@ -224,8 +224,9 @@ async function enterRoom(code, reuseCode) {
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
   } catch { /* Video element audio is still available. */ }
   if (code === null) {
+    setLobbyBusy(true, "Starting local audio…");
     try { await Captions.prepare(); } catch {
-      lobbyStatus.textContent = "The audio processor could not start. Open the local host page in Chrome or Edge and retry.";
+      setLobbyBusy(false, "The audio processor could not start. Open the local host page in Chrome or Edge and retry.");
       return;
     }
   }
@@ -397,7 +398,6 @@ function registerPeer(id, conn) {
   // Announce ourselves (metadata only flows one way).
   if (isHost) resetCaptions();
   conn.send({ type: "hello", name: myName, lang: myLang, captions: sttEnabled });
-  addSystemMessage(`${peers.get(id).name} connected`);
 }
 
 function removePeer(id) {
@@ -458,11 +458,13 @@ function handleData(conn, msg) {
   if (!msg || typeof msg !== "object" || info?.conn !== conn) return;
   switch (msg.type) {
     case "hello":
+      const firstHello = typeof info.captions !== "boolean";
       info.name = String(msg.name || "Guest").slice(0, 24);
       info.lang = msg.lang === "uk" ? "uk" : "en";
       info.captions = msg.captions === true;
       const tag = document.getElementById("tile-" + id)?.querySelector(".name-tag");
       if (tag) tag.textContent = displayName(info);
+      if (firstHello) addSystemMessage(info.name + " connected");
       syncCapture(id);
       break;
     case "consent":
@@ -492,7 +494,7 @@ function handleData(conn, msg) {
 }
 
 function shouldCapture(id) {
-  if (!isHost || !peer || !peers.size) return false;
+  if (!isHost || !peer || app.classList.contains("hidden")) return false;
   if (id === peer.id) return sttEnabled && localStream?.getAudioTracks()[0]?.enabled;
   return peers.get(id)?.captions === true;
 }

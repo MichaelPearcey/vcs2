@@ -1,7 +1,6 @@
 """Pinned Windows runtimes and model weights for VCS2."""
 import hashlib
 import os
-import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -19,9 +18,9 @@ ASSETS = {
     VAD: (
         "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/" + VAD,
         "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"),
-    "llama.zip": (
-        "https://github.com/ggml-org/llama.cpp/releases/download/b13035/llama-b13035-bin-win-vulkan-x64.zip",
-        "5d947663e0356f5eaab149b92e185447dc750c81d64e1b1f1f65569e0bbc9900"),
+    "llama-cuda.zip": (
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13035/llama-b13035-bin-win-cuda-12.4-x64.zip",
+        "d6c33981d53d999709e959c1233315972f2834905d9b8052cd5e7f91df42dc19"),
     "whisper.zip": (
         "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip",
         "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039"),
@@ -41,7 +40,7 @@ def install(directory):
     for name, (url, expected) in ASSETS.items():
         path = directory / name
         if path.suffix == ".zip":
-            binary = path.stem + "-server.exe"
+            binary = path.stem.split("-")[0] + "-server.exe"
             if list((directory / path.stem).rglob(binary)):
                 continue
         if not path.exists():
@@ -64,5 +63,6 @@ def install(directory):
 
 
 def executable(directory, name):
-    return next((directory / name).rglob(name + "-server.exe"))
+    binary = name.split("-")[0] + "-server.exe"
+    return next((directory / name).rglob(binary))
 

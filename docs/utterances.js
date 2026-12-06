@@ -29,8 +29,9 @@ class Utterances extends AudioWorkletProcessor {
     this.frames.push(frame);
     this.voiced += Number(speech);
     this.quiet = speech ? 0 : this.quiet + 1;
-    // Prefer a natural pause after eight seconds. Cap continuous speech at 12 s.
-    if (this.quiet < (this.frames.length > 400 ? 9 : 30) && this.frames.length < 600) return;
+    // A short clause often continues after a hesitation. Keep it with the rest of the thought.
+    const pause = this.frames.length > 475 ? 18 : (this.voiced < 120 ? 62 : 48);
+    if (this.quiet < pause && this.frames.length < 600) return;
     if (this.voiced >= 7) {
       const pcm = new Int16Array(this.frames.length * 320);
       this.frames.forEach((part, i) => pcm.set(part, i * 320));

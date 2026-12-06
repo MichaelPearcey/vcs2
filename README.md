@@ -5,7 +5,7 @@ Video calls with bilingual captions and typed chat. The host's Windows PC transc
 ## Make a call
 
 1. On the host PC, double-click **Start Call.cmd**. Keep the console open. The launcher opens the local page at **http://127.0.0.1:8765/** once both models are ready.
-2. Enter your name, choose your spoken language and click **Create room**. Allow the camera and microphone.
+2. Enter your name, choose your spoken language and click **Create room**. Allow the camera and microphone. You can say a phrase here to check your own captions before anyone joins.
 3. Click **📋** beside the room code and send the invite link to your guest. The guest opens it, enters their name, selects their spoken language (Ukrainian is preselected) and presses **Join · Увійти**. The original VCS site has separate rooms.
 4. Both sides see the recognized words followed by their translation. Use the speech button to pause captions for your own voice, the microphone button to mute, or type in the chat. The camera and audio call can continue if a caption fails. After leaving the call, close the host console to release the models.
 
@@ -17,8 +17,8 @@ The [original VCS client](https://github.com/michaelfinchetto/vcs/tree/efd922427
 
 VCS2 keeps PeerJS 1.5.4, the WebRTC mesh for up to three people, the same Cloudflare TURN endpoint, STUN and the original public community relay fallback. The old app's embedded Metered account key is omitted. Both browsers can connect directly when their networks permit. The public Pages site serves the guest files. The host opens the same client from a Python server on their own PC.
 
-- **Speech.** The host captures its microphone and each incoming WebRTC audio track separately, using the language the speaker selected. An AudioWorklet resamples to 16 kHz and groups speech around pauses with pre-roll. Whisper large-v3-turbo Q5 runs through whisper.cpp with CUDA and a Silero speech detector. A turn ends after roughly 0.6 seconds of quiet. Continuous speech is split by 12 seconds. Captions appear a phrase at a time.
-- **Translation.** Tencent Hy-MT2-7B Q4_K_M runs in llama.cpp with Vulkan acceleration. Each translation receives up to six recent completed turns from the current room, including typed chat, with a 1,600-character background limit. The host sends the recognized text immediately, then updates the same caption on both screens. The original stays visible so either speaker can correct a name or misheard word in chat.
+- **Speech.** The host captures its microphone and each incoming WebRTC audio track separately, using the language the speaker selected. An AudioWorklet resamples to 16 kHz and groups speech around pauses with pre-roll. Whisper large-v3-turbo Q5 runs through whisper.cpp with CUDA and a Silero speech detector. Ordinary turns end after about one second of quiet. Short clauses get a little longer so a hesitation stays with the next word. Long turns use shorter pauses and split by 12 seconds. Captions appear a phrase at a time.
+- **Translation.** Tencent Hy-MT2-7B Q4_K_M runs in llama.cpp with CUDA acceleration. Each translation receives up to six recent completed turns from the current room, including typed chat, with about 1,600 characters of background. The latest line is given in both languages to help resolve names and pronouns. The model uses familiar singular address for conversations between friends. The host sends the recognized text immediately, then updates the same caption on both screens. The original stays visible so either speaker can correct a name or misheard word in chat.
 - **State.** Audio is processed in memory. The host tab holds the recent context and resets it when room membership changes. Browser session storage remembers room details for reconnection. Inference uses only loopback HTTP. Internet access is needed for setup, signaling, loading the guest page and relay connectivity.
 
 ## Host settings
@@ -26,7 +26,7 @@ VCS2 keeps PeerJS 1.5.4, the WebRTC mesh for up to three people, the same Cloudf
 To place models on a different disk, create `local-settings.json` beside the launcher before the first run.
 
 ```json
-{"data_dir": "H:/VCS-Local-AI", "gpu_layers": 22}
+{"data_dir": "H:/VCS-Local-AI", "gpu_layers": 25}
 ```
 
 The default model directory on a fresh checkout is `.runtime`. The quantized translator file is 4.62 GB and the speech model is 574 MB. Runtime buffers, video and other Windows apps also use VRAM. `gpu_layers` controls how much of the translator is placed on the GPU. Lower it if graphics memory is tight. The remaining layers run on the CPU. Keep the two model processes running together throughout the call.
