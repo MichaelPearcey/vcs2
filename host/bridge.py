@@ -61,7 +61,6 @@ def translate(base, token, data):
     if not isinstance(history, list):
         raise ValueError("Expected recent conversation turns.")
     target = "English" if lang == "uk" else "Ukrainian"
-    source = LANGUAGES[lang]
     context = []
     for turn in history[-6:]:
         if not isinstance(turn, dict) or turn.get("lang") not in LANGUAGES:
@@ -70,22 +69,18 @@ def translate(base, token, data):
         translated = str(turn.get("translation", ""))[:280]
         if turn["lang"] != lang:
             original, translated = translated, original
-        context.append((str(turn.get("name", ""))[:24], original, translated))
-    prefix = ""
+        context.append(original + " / " + translated)
     if context:
-        earlier = "\n".join(name + ": " + original + " / " + translated for name, original, translated in context[:-1])
-        if earlier:
-            prefix = "Earlier conversation:\n" + earlier[-1000:] + "\n\n"
-        _, previous, translated = context[-1]
-        prefix += f"Previous line of dialogue in {source}: {previous}\nIts {target} translation: {translated}\n\n"
-    speaker = str(data.get("name", ""))[:24]
-    reply = f"{speaker}'s reply" if speaker else "the speaker's reply"
-    prompt = (prefix + f"Translate {reply} into {target} in light of the conversation. "
-              "Resolve pronouns and idioms according to their referents. Use the familiar singular for this private "
-              "conversation between friends. Preserve names, numbers and uncertainty. Output only the translated reply."
-              "\n\nReply: " + text)
+        # Hy-MT2's background-information format keeps unrelated chat out of the source text.
+        background = "\n".join(context)[-1600:]
+        prompt = (f"[Background Information]\n{background}\n\nPlease translate the following text into {target}, "
+                  "taking the provided background information into consideration. Preserve the meaning of the "
+                  "source and output only its translation.\n\n[Source Text]\n" + text)
+    else:
+        prompt = (f"Translate the following text into {target}. Use natural conversational language between "
+                  "friends. Output only the translation.\n\n" + text)
     request = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 640, "temperature": 0,
-               "top_k": 20, "top_p": .6, "repeat_penalty": 1.05, "stream": False}
+               "stream": False}
     result = post(base + "/v1/chat/completions", json.dumps(request).encode(), "application/json", token)
     choice = result["choices"][0]
     answer = choice["message"]["content"].strip()

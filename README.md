@@ -18,7 +18,7 @@ The [original VCS client](https://github.com/michaelfinchetto/vcs/tree/efd922427
 VCS2 keeps PeerJS 1.5.4, the WebRTC mesh for up to three people, the same Cloudflare TURN endpoint, STUN and the original public community relay fallback. The old app's embedded Metered account key is omitted. Both browsers can connect directly when their networks permit. The public Pages site serves the guest files. The host opens the same client from a Python server on their own PC.
 
 - **Speech.** The host captures its microphone and each incoming WebRTC audio track separately, using the language the speaker selected. An AudioWorklet resamples to 16 kHz and groups speech around pauses with pre-roll. Whisper large-v3-turbo Q5 runs through whisper.cpp with CUDA and a Silero speech detector. Ordinary turns end after about one second of quiet. Short clauses get a little longer so a hesitation stays with the next word. Long turns use shorter pauses and split by 12 seconds. Captions appear a phrase at a time.
-- **Translation.** Tencent Hy-MT2-7B Q4_K_M runs in llama.cpp with CUDA acceleration. Each translation receives up to six recent completed turns from the current room, including typed chat, with about 1,600 characters of background. The latest line is given in both languages to help resolve names and pronouns. The model uses familiar singular address for conversations between friends. The host sends the recognized text immediately, then updates the same caption on both screens. The original stays visible so either speaker can correct a name or misheard word in chat.
+- **Translation.** Tencent Hy-MT2-7B Q4_K_M runs in llama.cpp with CUDA acceleration. Each translation receives up to six recent completed turns from the current room, including typed chat, with about 1,600 characters of background. The latest line is given in both languages to help resolve names and pronouns. The current utterance is marked separately from this background so a change of topic can be translated on its own terms. The host sends the recognized text immediately, then updates the same caption on both screens. The original stays visible so either speaker can correct a name or misheard word in chat.
 - **State.** Audio is processed in memory. The host tab holds the recent context and resets it when room membership changes. Browser session storage remembers room details for reconnection. Inference uses only loopback HTTP. Internet access is needed for setup, signaling, loading the guest page and relay connectivity.
 
 ## Measured on the host PC
@@ -27,10 +27,10 @@ With 25 translator layers on an RTX 3070 and the remaining layers on an i9-9900K
 
 | Recording | Audio length | Transcription | Translation |
 | --- | ---: | ---: | ---: |
-| English → Ukrainian, JFK sample | 11.0 s | 0.55 s | 5.33 s |
-| Ukrainian → English, FLEURS sample | 7.4 s | 0.51 s | 2.17 s |
+| English → Ukrainian, JFK sample | 11.0 s | 0.58 s | 5.47 s |
+| Ukrainian → English, FLEURS sample | 7.4 s | 0.55 s | 1.99 s |
 
-Three short text translations took 0.58–1.31 seconds each. Two Chrome sessions on the host PC also exchanged audio, video, bilingual captions and typed chat using the published guest page and a forced TURN relay. The recordings came from [whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/b5907/samples/jfk.wav) and [Google FLEURS, Ukrainian test split](https://huggingface.co/datasets/google/fleurs/tree/main/data/uk_ua).
+Three short text translations took 0.72–1.08 seconds each. Two Chrome sessions on the host PC also exchanged audio, video, bilingual captions and typed chat using the published guest page and a forced TURN relay. The recordings came from [whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/b5907/samples/jfk.wav) and [Google FLEURS, Ukrainian test split](https://huggingface.co/datasets/google/fleurs/tree/main/data/uk_ua).
 
 For the speech model choice, eight short Ukrainian FLEURS clips contained 137 reference words. Whisper large-v3-turbo made four word edits and full large-v3 made six after ignoring case and punctuation. Both recovered the words of an additional WebRTC replay of one clip. Average processing time across the nine inputs was 0.48 seconds for Turbo and 0.96 seconds for full large-v3. Both used Q5 weights, Silero VAD and a beam size of five. This small sample informed the default. Accuracy on the two callers' voices and relative to Deepgram still needs comparison in an actual conversation.
 
