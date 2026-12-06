@@ -424,6 +424,7 @@ function removePeer(id) {
   // If we lost the host (e.g. they refreshed), keep trying to reconnect —
   // the host reclaims the same room ID when they come back.
   if (!isHost && id === ID_PREFIX + roomCode) {
+    interruptPendingCaptions();
     addSystemMessage("Host disconnected — waiting for them to return…");
     scheduleHostReconnect(0);
   }
@@ -484,6 +485,9 @@ function handleData(conn, msg) {
     case "result":
       if (fromHost) showResult(msg);
       break;
+    case "reset-pending":
+      if (fromHost) interruptPendingCaptions();
+      break;
     case "notice":
       if (fromHost && typeof msg.text === "string") addSystemMessage(msg.text.slice(0, 200));
       break;
@@ -511,6 +515,8 @@ function syncCapture(id) {
 
 function resetCaptions() {
   Captions.reset();
+  interruptPendingCaptions();
+  broadcast({type: "reset-pending"});
   if (!peer) return;
   for (const id of [peer.id, ...peers.keys()]) syncCapture(id);
 }
@@ -854,7 +860,15 @@ function showResult(msg) {
   }
   el.lastElementChild.textContent = msg.failed ? "Translation unavailable · Переклад недоступний" :
     (msg.translation === null ? "Translating… · Перекладаємо…" : "↳ " + msg.translation);
+  el.lastElementChild.toggleAttribute("data-pending", msg.translation === null);
   scrollToBottom(container);
+}
+
+function interruptPendingCaptions() {
+  document.querySelectorAll(".translated[data-pending]").forEach(el => {
+    el.textContent = "Translation interrupted · Переклад перервано";
+    el.removeAttribute("data-pending");
+  });
 }
 
 function addSystemMessage(text) {
